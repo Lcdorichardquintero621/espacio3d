@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">espacio3d</string>
+    <string name="undo">Deshacer</string>
+    <string name="close_room">Cerrar</string>
+    <string name="reopen_room">Abrir</string>
+    <string name="clear">Borrar</string>
+    <string name="move_phone">Mueve el teléfono despacio para detectar el entorno</string>
+    <string name="tap_first">Toca un punto en el suelo o en la pared</string>
+    <string name="tap_next">Toca el siguiente punto</string>
+    <string name="room_closed">Habitación cerrada</string>
+    <string name="need_camera">Se necesita el permiso de la cámara</string>
+    <string name="ar_error">ARCore no está disponible en este teléfono</string>
+    <string name="perimeter">Perímetro</string>
+    <string name="area">Área</string>
+    <string name="wall_height">Altura</string>
+    <string name="need_three">Marca al menos 3 puntos para ver el plano 3D</string>
+    <string name="view_3d">3D</string>
+    <string name="view_ar">AR</string>
+</resources>
