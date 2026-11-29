@@ -44,6 +44,9 @@ canvas{display:block;width:100%;height:340px;touch-action:none}
 .w:last-child{border:0}
 input[type=number]{width:92px;font:inherit;font-weight:700;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;text-align:right}
 label.hint{display:flex;align-items:center;gap:6px;margin:0}
+#ov{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+.step{position:absolute;left:10px;right:10px;top:10px;background:rgba(22,149,46,.92);color:#fff;border-radius:10px;padding:8px 12px;font-size:13px;font-weight:600}
+input[type=range]{accent-color:var(--g);width:130px}
 button:focus-visible,input:focus-visible{outline:3px solid #efd101;outline-offset:2px}
 [hidden]{display:none!important}
 </style>
@@ -60,7 +63,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #efd101;outline-offse
 <div class="tabs"><button id="t0" class="on">Escanear</button><button id="t1">Plano</button><button id="t2">3D</button></div>
 
 <section id="v0">
- <div class="cam"><video id="vid" playsinline muted></video><div class="cross"></div><div class="read" id="read">Activa la cámara para empezar.</div></div>
+ <div class="cam"><video id="vid" playsinline muted></video><canvas id="ov"></canvas><div class="step" id="step"></div><div class="cross"></div><div class="read" id="read">Activa la cámara para empezar.</div></div>
  <div class="row">
   <button class="btn p" id="go">Activar cámara y sensores</button>
   <label class="hint">Altura del teléfono <input id="ph" type="number" value="1.4" step="0.05" min="0.5" max="2.2"> m</label>
@@ -71,6 +74,8 @@ button:focus-visible,input:focus-visible{outline:3px solid #efd101;outline-offse
   <button class="btn cl" data-a="close">Cerrar</button>
   <button class="btn" id="hbtn" disabled>Medir altura</button>
  </div>
+ <div class="row"><label class="hint">Ajuste de la cámara <input type="range" id="fov" min="50" max="85" value="65"> <span id="fovv">65°</span></label></div>
+ <p class="hint">Las líneas amarillas son el largo de cada pared, medido sobre el suelo. Quédate quieto en el mismo lugar mientras marcas. Si las líneas no se quedan pegadas al suelo al girar el teléfono, mueve el <b>Ajuste de la cámara</b>.</p>
  <p class="hint">Párate en el centro de la habitación y sostén el teléfono derecho, a la altura que indicas arriba. Apunta la cruz al punto donde la pared toca el suelo en cada esquina y toca <b>Marcar esquina</b>, siguiendo el contorno en orden. Al terminar, toca <b>Cerrar</b>. La precisión es aproximada: corrige cada pared en la pestaña Plano.</p>
 </section>
 
@@ -97,11 +102,11 @@ button:focus-visible,input:focus-visible{outline:3px solid #efd101;outline-offse
 
 <script>
 const $=i=>document.getElementById(i),FT=3.28084;
-let unit='m',pts=[],closed=false,wallH=2.5,view={s:50,ox:150,oy:150};
+let unit='m',pts=[],closed=false,scan=false,wallH=2.5,view={s:50,ox:150,oy:150};
 const fm=v=>unit==='m'?v:v*FT,fl=v=>fm(v).toFixed(2)+' '+unit,fa=v=>unit==='m'?v.toFixed(2)+' m²':(v*FT*FT).toFixed(1)+' ft²';
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-try{const d=JSON.parse(localStorage.getItem('e3d')||'null');if(d){pts=d.pts||[];closed=!!d.closed;wallH=d.h||2.5}}catch(e){}
-const save=()=>{try{localStorage.setItem('e3d',JSON.stringify({pts,closed,h:wallH}))}catch(e){}};
+try{const d=JSON.parse(localStorage.getItem('e3d')||'null');if(d){pts=d.pts||[];closed=!!d.closed;scan=!!d.s;wallH=d.h||2.5}}catch(e){}
+const save=()=>{try{localStorage.setItem('e3d',JSON.stringify({pts,closed,s:scan,h:wallH}))}catch(e){}};
 
 function sizeC(c){const d=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;if(!w)return null;if(c.width!==Math.round(w*d)){c.width=Math.round(w*d);c.height=Math.round(h*d)}const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,w,h);x.textAlign='center';return x}
 function chip(x,t,px,py){x.font='700 12px system-ui,sans-serif';const w=x.measureText(t).width+14;x.fillStyle='#efd101';x.beginPath();x.roundRect(px-w/2,py-11,w,22,7);x.fill();x.fillStyle='#2b2600';x.fillText(t,px,py+4)}
@@ -121,7 +126,7 @@ function refresh(){
   wl.appendChild(d);
  }
  if(closed){const a=pts[n-1],b=pts[0],d=document.createElement('div');d.className='w';d.innerHTML='<span>Pared '+n+'</span><b>'+fl(Math.hypot(b[0]-a[0],b[1]-a[1]))+'</b>';wl.appendChild(d)}
- drawPlan();draw3d();
+ drawPlan();draw3d();stepTxt();drawOv();
 }
 
 /* ---- Plano 2D ---- */
@@ -149,7 +154,7 @@ cv.addEventListener('pointerdown',e=>{
  if(pts.length>=3){const q=[view.ox+pts[0][0]*view.s,view.oy+pts[0][1]*view.s];if(Math.hypot(px-q[0],py-q[1])<18){closed=true;save();refresh();return}}
  let a=(px-view.ox)/view.s,b=(py-view.oy)/view.s;
  if($('ortho').checked&&pts.length){const l=pts[pts.length-1];Math.abs(a-l[0])>=Math.abs(b-l[1])?b=l[1]:a=l[0]}
- pts.push([Math.round(a*10)/10,Math.round(b*10)/10]);save();refresh();
+ if(!pts.length)scan=false;pts.push([Math.round(a*10)/10,Math.round(b*10)/10]);save();refresh();
 });
 
 /* ---- Vista 3D ---- */
@@ -183,21 +188,68 @@ const setH=d=>{wallH=Math.round(Math.max(1,Math.min(6,wallH+d))*10)/10;save();dr
 $('hm').onclick=()=>setH(-.1);$('hp').onclick=()=>setH(.1);
 
 /* ---- Escaneo con cámara y sensores ---- */
-let Z=null,hBase=null;
+let Z=null,AX=null,AY=null,hBase=null,raf=0;
 const flash=t=>{$('read').textContent=t};
+const lerp=(o,v)=>o?o.map((q,i)=>q+(v[i]-q)*.25):v;
+try{const f=localStorage.getItem('e3d-fov');if(f)$('fov').value=f}catch(e){}
+$('fovv').textContent=$('fov').value+'°';
+$('fov').oninput=()=>{$('fovv').textContent=$('fov').value+'°';try{localStorage.setItem('e3d-fov',$('fov').value)}catch(e){}drawOv()};
+
 function onOri(e){
- if(e.beta==null)return;const r=Math.PI/180,a=(e.alpha||0)*r,b=e.beta*r,g=(e.gamma||0)*r;
- const v=[-(Math.sin(g)*Math.cos(a)+Math.cos(g)*Math.sin(b)*Math.sin(a)),-(Math.sin(g)*Math.sin(a)-Math.cos(g)*Math.sin(b)*Math.cos(a)),-Math.cos(g)*Math.cos(b)];
- Z=Z?Z.map((q,i)=>q+(v[i]-q)*.25):v;readout();
+ if(e.beta==null)return;
+ const r=Math.PI/180,a=(e.alpha||0)*r,b=e.beta*r,g=(e.gamma||0)*r,sa=Math.sin(a),ca=Math.cos(a),sb=Math.sin(b),cb=Math.cos(b),sg=Math.sin(g),cg=Math.cos(g);
+ Z=lerp(Z,[-(sg*ca+cg*sb*sa),-(sg*sa-cg*sb*ca),-cg*cb]);   /* hacia dónde mira la cámara */
+ AX=lerp(AX,[cg*ca-sg*sb*sa,cg*sa+sg*sb*ca,-sg*cb]);       /* derecha de la pantalla */
+ AY=lerp(AY,[-cb*sa,cb*ca,sb]);                            /* arriba de la pantalla */
+ if(!raf)raf=requestAnimationFrame(()=>{raf=0;readout();drawOv()});
 }
 function aim(){
  if(!Z)return null;const[dx,dy,dz]=Z,hz=Math.hypot(dx,dy),h=parseFloat($('ph').value)||1.4;
  return{dz,hz,h,down:dz<-.09?{x:h*dx/-dz,z:-(h*dy/-dz),d:h*hz/-dz}:null};
 }
-function readout(){
- const a=aim();if(!a)return;const ang=Math.asin(Math.max(-1,Math.min(1,a.dz)))*180/Math.PI;
- flash(a.down?'Distancia a la cruz: '+fl(a.down.d)+' · '+Math.abs(ang).toFixed(0)+'° bajo el horizonte':'Apunta la cruz al suelo, donde la pared lo toca ('+ang.toFixed(0)+'°)');
+function stepTxt(){
+ const n=pts.length;let t;
+ if(!Z)t='Activa la cámara y mueve el teléfono para empezar.';
+ else if(closed)t='Habitación cerrada. Mira el área arriba y abre las pestañas Plano y 3D.';
+ else if(!n)t='Paso 1: apunta la cruz a una esquina del suelo (donde la pared toca el piso) y toca Marcar esquina.';
+ else if(n<3)t='Esquina '+n+' marcada. Apunta a la siguiente, siguiendo el contorno en orden.';
+ else t=n+' esquinas marcadas. Marca la siguiente o toca Cerrar.';
+ $('step').textContent=t;
 }
+function readout(){
+ stepTxt();const a=aim();if(!a)return;
+ const ang=Math.asin(Math.max(-1,Math.min(1,a.dz)))*180/Math.PI;
+ flash(a.down?'Distancia desde tus pies hasta la cruz: '+fl(a.down.d):'Baja la cruz hasta el suelo ('+ang.toFixed(0)+'° sobre el horizonte)');
+}
+
+/* Dibuja sobre la cámara las esquinas y paredes ya marcadas (realidad aumentada simulada con el giroscopio) */
+function drawOv(){
+ const c=$('ov'),x=sizeC(c);if(!x||!Z||!AX||!AY)return;
+ const W=c.clientWidth,H=c.clientHeight,vd=$('vid'),vw=vd.videoWidth||W,vh=vd.videoHeight||H;
+ const fov=(parseFloat($('fov').value)||65)*Math.PI/180,f=(Math.max(vw,vh)/2)/Math.tan(fov/2)*Math.max(W/vw,H/vh);
+ const h=parseFloat($('ph').value)||1.4,dot=(u,v)=>u[0]*v[0]+u[1]*v[1]+u[2]*v[2],NEAR=.1;
+ const cam=p=>{const v=[p[0],-p[1],-h];return[dot(v,AX),dot(v,AY),dot(v,Z)]};
+ const scr=q=>[W/2+f*q[0]/q[2],H/2-f*q[1]/q[2]];
+ const seg=(a,b,col,dash,label)=>{
+  if(a[2]<NEAR&&b[2]<NEAR)return;
+  if(a[2]<NEAR){const t=(NEAR-a[2])/(b[2]-a[2]);a=a.map((v,i)=>v+t*(b[i]-v))}
+  else if(b[2]<NEAR){const t=(NEAR-b[2])/(a[2]-b[2]);b=b.map((v,i)=>v+t*(a[i]-v))}
+  const p=scr(a),q=scr(b);
+  x.setLineDash(dash?[10,8]:[]);x.strokeStyle=col;x.lineWidth=5;x.lineCap='round';x.beginPath();x.moveTo(p[0],p[1]);x.lineTo(q[0],q[1]);x.stroke();x.setLineDash([]);
+  if(label)chip(x,label,(p[0]+q[0])/2,(p[1]+q[1])/2);
+ };
+ const n=scan?pts.length:0,cp=pts.map(cam);
+ if(closed&&n>=3&&cp.every(q=>q[2]>NEAR)){poly(x,cp.map(scr),'rgba(22,149,46,.3)',null)}
+ for(let i=0;i<(closed?n:n-1);i++){const A=pts[i],B=pts[(i+1)%n];seg(cp[i],cp[(i+1)%n],'#efd101',false,fl(Math.hypot(B[0]-A[0],B[1]-A[1])))}
+ const a=aim();
+ if(a&&a.down&&!closed&&scan!==undefined){
+  const from=n?pts[n-1]:[0,0],to=[a.down.x,a.down.z];
+  seg(cam(from),cam(to),'#ffffff',true,(n?'':'desde tus pies · ')+fl(Math.hypot(to[0]-from[0],to[1]-from[1])));
+ }
+ x.font='700 12px system-ui,sans-serif';
+ for(let i=0;i<n;i++){const q=cp[i];if(q[2]<NEAR)continue;const p=scr(q);x.beginPath();x.arc(p[0],p[1],11,0,7);x.fillStyle='#efd101';x.fill();x.strokeStyle='#16952E';x.lineWidth=3;x.stroke();x.fillStyle='#2b2600';x.fillText(i+1,p[0],p[1]+4)}
+}
+
 $('go').onclick=async()=>{
  try{if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission){if(await DeviceOrientationEvent.requestPermission()!=='granted')throw 0}}catch(e){flash('Permiso de sensores denegado.')}
  addEventListener('deviceorientation',onOri);
@@ -208,6 +260,7 @@ $('go').onclick=async()=>{
 $('mark').onclick=()=>{
  const a=aim();if(closed)return flash('La habitación está cerrada. Toca Abrir para seguir marcando.');
  if(!a||!a.down)return flash('Apunta la cruz al suelo, en la base de la pared.');
+ if(!pts.length||!scan){if(!scan&&pts.length&&!confirm('El plano actual es manual. ¿Empezar un escaneo nuevo y borrarlo?'))return;pts=[];scan=true}
  pts.push([a.down.x,a.down.z]);save();refresh();if(navigator.vibrate)navigator.vibrate(30);
 };
 $('hbtn').onclick=()=>{
@@ -221,14 +274,14 @@ document.addEventListener('click',e=>{
  const a=e.target.dataset&&e.target.dataset.a;if(!a)return;
  if(a==='undo'){closed?closed=false:pts.pop()}
  else if(a==='close'){if(pts.length>=3)closed=!closed}
- else if(a==='clear'){if(pts.length&&!confirm('¿Borrar todo el plano?'))return;pts=[];closed=false}
+ else if(a==='clear'){if(pts.length&&!confirm('¿Borrar todo el plano?'))return;pts=[];closed=false;scan=false}
  else if(a==='fit')fitView();
  if(pts.length<3)closed=false;save();refresh();
 });
 $('unit').onclick=e=>{const u=e.target.dataset.u;if(!u)return;unit=u;[...$('unit').children].forEach(b=>b.classList.toggle('on',b.dataset.u===u));refresh()};
-function tab(n){[0,1,2].forEach(i=>{$('v'+i).hidden=i!==n;$('t'+i).classList.toggle('on',i===n)});if(n===1){fitView();drawPlan()}if(n===2)draw3d()}
+function tab(n){[0,1,2].forEach(i=>{$('v'+i).hidden=i!==n;$('t'+i).classList.toggle('on',i===n)});if(n===1){fitView();drawPlan()}if(n===2)draw3d();if(n===0)drawOv()}
 [0,1,2].forEach(i=>$('t'+i).onclick=()=>tab(i));
-addEventListener('resize',()=>{drawPlan();draw3d()});
+addEventListener('resize',()=>{drawPlan();draw3d();drawOv()});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 refresh();
 </script>
