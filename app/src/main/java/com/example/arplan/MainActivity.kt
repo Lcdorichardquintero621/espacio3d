@@ -89,7 +89,7 @@ class MainActivity : AppCompatActivity(), GLSurfaceView.Renderer {
         btn3d = findViewById(R.id.btn3d)
         txtH = findViewById(R.id.txtH)
 
-        surface.preserveEGLContext = true
+        surface.preserveEGLContextOnPause = true
         surface.setEGLContextClientVersion(2)
         surface.setEGLConfigChooser(8, 8, 8, 8, 16, 0)
         surface.setRenderer(this)
