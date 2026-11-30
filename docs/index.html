@@ -46,6 +46,12 @@ input[type=number]{width:92px;font:inherit;font-weight:700;color:var(--ink);back
 label.hint{display:flex;align-items:center;gap:6px;margin:0}
 #ov{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
 .step{position:absolute;left:10px;right:10px;top:10px;background:rgba(22,149,46,.92);color:#fff;border-radius:10px;padding:8px 12px;font-size:13px;font-weight:600}
+.tabs button{font-size:13px;padding:9px 4px}
+.oh,#kind{display:none}
+#v0.obj .rh,#v0.obj .cl{display:none}
+#v0.obj p.oh{display:block}
+#v0.obj button.oh{display:inline-block}
+#v0.obj #kind{display:inline-flex}
 input[type=range]{accent-color:var(--g);width:130px}
 button:focus-visible,input:focus-visible{outline:3px solid #efd101;outline-offset:2px}
 [hidden]{display:none!important}
@@ -60,9 +66,13 @@ button:focus-visible,input:focus-visible{outline:3px solid #efd101;outline-offse
  <div class="stat"><b id="area">—</b><span>Área</span></div>
  <div class="stat"><b id="per">—</b><span>Perímetro</span></div>
 </div>
-<div class="tabs"><button id="t0" class="on">Escanear</button><button id="t1">Plano</button><button id="t2">3D</button></div>
+<div class="tabs"><button id="t0" class="on">Escanear</button><button id="t1">Plano</button><button id="t2">Cuarto 3D</button><button id="t3">Objeto 3D</button></div>
 
 <section id="v0">
+ <div class="row" style="margin-top:0">
+  <div class="seg" id="mode"><button data-m="room" class="on">Habitación</button><button data-m="obj">Objeto</button></div>
+  <div class="seg" id="kind"><button data-k="box" class="on">Caja</button><button data-k="cyl">Cilindro</button><button data-k="free">Forma libre</button></div>
+ </div>
  <div class="cam"><video id="vid" playsinline muted></video><canvas id="ov"></canvas><div class="step" id="step"></div><div class="cross"></div><div class="read" id="read">Activa la cámara para empezar.</div></div>
  <div class="row">
   <button class="btn p" id="go">Activar cámara y sensores</button>
@@ -73,10 +83,13 @@ button:focus-visible,input:focus-visible{outline:3px solid #efd101;outline-offse
   <button class="btn" data-a="undo">Deshacer</button>
   <button class="btn cl" data-a="close">Cerrar</button>
   <button class="btn" id="hbtn" disabled>Medir altura</button>
+  <button class="btn p oh" id="vobj">Ver modelo</button>
+  <button class="btn oh" data-a="clear">Borrar</button>
  </div>
  <div class="row"><label class="hint">Ajuste de la cámara <input type="range" id="fov" min="50" max="85" value="65"> <span id="fovv">65°</span></label></div>
- <p class="hint">Las líneas amarillas son el largo de cada pared, medido sobre el suelo. Quédate quieto en el mismo lugar mientras marcas. Si las líneas no se quedan pegadas al suelo al girar el teléfono, mueve el <b>Ajuste de la cámara</b>.</p>
- <p class="hint">Párate en el centro de la habitación y sostén el teléfono derecho, a la altura que indicas arriba. Apunta la cruz al punto donde la pared toca el suelo en cada esquina y toca <b>Marcar esquina</b>, siguiendo el contorno en orden. Al terminar, toca <b>Cerrar</b>. La precisión es aproximada: corrige cada pared en la pestaña Plano.</p>
+ <p class="hint rh">Las líneas amarillas son el largo de cada pared, medido sobre el suelo. Quédate quieto en el mismo lugar mientras marcas. Si las líneas no se quedan pegadas al suelo al girar el teléfono, mueve el <b>Ajuste de la cámara</b>.</p>
+ <p class="hint rh">Párate en el centro de la habitación y sostén el teléfono derecho, a la altura que indicas arriba. Apunta la cruz al punto donde la pared toca el suelo en cada esquina y toca <b>Marcar esquina</b>, siguiendo el contorno en orden. Al terminar, toca <b>Cerrar</b>. La precisión es aproximada: corrige cada pared en la pestaña Plano.</p>
+<p class="hint oh">Pon el objeto en el suelo o sobre una mesa vacía y apártate de 1 a 2 metros. Indica arriba la altura del teléfono sobre esa superficie. Apunta la cruz a la base del objeto, donde toca la superficie, y marca los puntos: <b>Caja</b> pide 3 esquinas seguidas, <b>Cilindro</b> pide 3 puntos del borde de la base y <b>Forma libre</b> pide cada esquina en orden. Luego toca <b>Medir altura</b>: apunta primero a la superficie, justo debajo del punto más alto, y después a ese punto más alto. Quédate quieto todo el tiempo.</p>
 </section>
 
 <section id="v1" hidden>
@@ -100,10 +113,21 @@ button:focus-visible,input:focus-visible{outline:3px solid #efd101;outline-offse
  </div>
 </section>
 
+<section id="v3" hidden>
+ <div class="stats" id="od"></div>
+ <div class="stage"><canvas id="co"></canvas></div>
+ <p class="hint">Gira con un dedo y acerca con dos.</p>
+ <div class="row"><button class="btn p" id="xobj">Descargar OBJ</button><button class="btn" id="xstl">Descargar STL</button></div>
+ <p class="hint" id="onote"></p>
+</section>
+
 <script>
 const $=i=>document.getElementById(i),FT=3.28084;
 let unit='m',pts=[],closed=false,scan=false,wallH=2.5,view={s:50,ox:150,oy:150};
 const fm=v=>unit==='m'?v:v*FT,fl=v=>fm(v).toFixed(2)+' '+unit,fa=v=>unit==='m'?v.toFixed(2)+' m²':(v*FT*FT).toFixed(1)+' ft²';
+let mode='room',ob={pts:[],kind:'box',h:0};
+try{const d=JSON.parse(localStorage.getItem('e3d-ob')||'null');if(d&&Array.isArray(d.pts))ob=d}catch(e){}
+const fo=v=>unit==='m'?(v<1?(v*100).toFixed(1)+' cm':v.toFixed(2)+' m'):(v*FT<1?(v*39.3701).toFixed(1)+' in':(v*FT).toFixed(2)+' ft');
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 try{const d=JSON.parse(localStorage.getItem('e3d')||'null');if(d){pts=d.pts||[];closed=!!d.closed;scan=!!d.s;wallH=d.h||2.5}}catch(e){}
 const save=()=>{try{localStorage.setItem('e3d',JSON.stringify({pts,closed,s:scan,h:wallH}))}catch(e){}};
@@ -210,7 +234,13 @@ function aim(){
 function stepTxt(){
  const n=pts.length;let t;
  if(!Z)t='Activa la cámara y mueve el teléfono para empezar.';
- else if(closed)t='Habitación cerrada. Mira el área arriba y abre las pestañas Plano y 3D.';
+ else if(mode==='obj'){
+  const k=ob.kind,m=ob.pts.length;
+  if(m<3)t=k==='box'?'Marca 3 esquinas seguidas de la base del objeto ('+m+'/3), donde toca el suelo o la mesa.':k==='cyl'?'Marca 3 puntos del borde de la base ('+m+'/3), donde toca el suelo o la mesa.':'Marca cada esquina de la base, en orden ('+m+' marcadas, mínimo 3).';
+  else if(!ob.h)t='Base lista. Toca Medir altura: primero apunta al suelo, justo debajo del punto más alto, y luego a ese punto más alto.';
+  else t='Listo. Toca Ver modelo para ver el objeto en 3D y descargarlo.';
+ }
+ else if(closed)t='Habitación cerrada. Mira el área arriba y abre las pestañas Plano y Cuarto 3D.';
  else if(!n)t='Paso 1: apunta la cruz a una esquina del suelo (donde la pared toca el piso) y toca Marcar esquina.';
  else if(n<3)t='Esquina '+n+' marcada. Apunta a la siguiente, siguiendo el contorno en orden.';
  else t=n+' esquinas marcadas. Marca la siguiente o toca Cerrar.';
@@ -218,17 +248,18 @@ function stepTxt(){
 }
 function readout(){
  stepTxt();const a=aim();if(!a)return;
+ if(hBase!=null){flash('Altura estimada: '+fo(a.h+hBase*a.dz/a.hz)+'. Toca de nuevo para fijarla.');return}
  const ang=Math.asin(Math.max(-1,Math.min(1,a.dz)))*180/Math.PI;
- flash(a.down?'Distancia desde tus pies hasta la cruz: '+fl(a.down.d):'Baja la cruz hasta el suelo ('+ang.toFixed(0)+'° sobre el horizonte)');
+ flash(a.down?'Distancia desde tus pies hasta la cruz: '+fo(a.down.d):'Baja la cruz hasta el suelo ('+ang.toFixed(0)+'° sobre el horizonte)');
 }
 
-/* Dibuja sobre la cámara las esquinas y paredes ya marcadas (realidad aumentada simulada con el giroscopio) */
+/* Dibuja sobre la cámara lo ya marcado (realidad aumentada simulada con el giroscopio) */
 function drawOv(){
  const c=$('ov'),x=sizeC(c);if(!x||!Z||!AX||!AY)return;
  const W=c.clientWidth,H=c.clientHeight,vd=$('vid'),vw=vd.videoWidth||W,vh=vd.videoHeight||H;
  const fov=(parseFloat($('fov').value)||65)*Math.PI/180,f=(Math.max(vw,vh)/2)/Math.tan(fov/2)*Math.max(W/vw,H/vh);
  const h=parseFloat($('ph').value)||1.4,dot=(u,v)=>u[0]*v[0]+u[1]*v[1]+u[2]*v[2],NEAR=.1;
- const cam=p=>{const v=[p[0],-p[1],-h];return[dot(v,AX),dot(v,AY),dot(v,Z)]};
+ const cam=(p,u)=>{const v=[p[0],-p[1],u===undefined?-h:u];return[dot(v,AX),dot(v,AY),dot(v,Z)]};
  const scr=q=>[W/2+f*q[0]/q[2],H/2-f*q[1]/q[2]];
  const seg=(a,b,col,dash,label)=>{
   if(a[2]<NEAR&&b[2]<NEAR)return;
@@ -238,16 +269,29 @@ function drawOv(){
   x.setLineDash(dash?[10,8]:[]);x.strokeStyle=col;x.lineWidth=5;x.lineCap='round';x.beginPath();x.moveTo(p[0],p[1]);x.lineTo(q[0],q[1]);x.stroke();x.setLineDash([]);
   if(label)chip(x,label,(p[0]+q[0])/2,(p[1]+q[1])/2);
  };
- const n=scan?pts.length:0,cp=pts.map(cam);
+ const dots=arr=>{x.font='700 12px system-ui,sans-serif';arr.forEach((p,i)=>{const q=cam(p);if(q[2]<NEAR)return;const k=scr(q);x.beginPath();x.arc(k[0],k[1],11,0,7);x.fillStyle='#efd101';x.fill();x.strokeStyle='#16952E';x.lineWidth=3;x.stroke();x.fillStyle='#2b2600';x.fillText(i+1,k[0],k[1]+4)})};
+ const a=aim();
+ if(mode==='obj'){
+  const g=objGeom(),n=ob.pts.length,U=ob.h?ob.h-h:null,box=ob.kind!=='cyl',max=ob.kind==='free'?40:3;
+  if(g){
+   const P=g.poly,m=P.length;
+   for(let i=0;i<m;i++){
+    const A=P[i],B=P[(i+1)%m];
+    seg(cam(A),cam(B),'#efd101',false,box?fo(Math.hypot(B[0]-A[0],B[1]-A[1])):'');
+    if(U!==null){seg(cam(A,U),cam(B,U),'#efd101',false,'');if(box||i%8===0)seg(cam(A),cam(A,U),'#ffffff',false,i===0?fo(ob.h):'')}
+   }
+  }else for(let i=0;i<n-1;i++){const A=ob.pts[i],B=ob.pts[i+1];seg(cam(A),cam(B),'#efd101',false,fo(Math.hypot(B[0]-A[0],B[1]-A[1])))}
+  if(a&&a.down&&n&&n<max&&!(g&&ob.kind!=='free')){const L=ob.pts[n-1],T=[a.down.x,a.down.z];seg(cam(L),cam(T),'#ffffff',true,fo(Math.hypot(T[0]-L[0],T[1]-L[1])))}
+  dots(ob.pts);return;
+ }
+ const n=scan?pts.length:0,cp=pts.map(q=>cam(q));
  if(closed&&n>=3&&cp.every(q=>q[2]>NEAR)){poly(x,cp.map(scr),'rgba(22,149,46,.3)',null)}
  for(let i=0;i<(closed?n:n-1);i++){const A=pts[i],B=pts[(i+1)%n];seg(cp[i],cp[(i+1)%n],'#efd101',false,fl(Math.hypot(B[0]-A[0],B[1]-A[1])))}
- const a=aim();
- if(a&&a.down&&!closed&&scan!==undefined){
+ if(a&&a.down&&!closed){
   const from=n?pts[n-1]:[0,0],to=[a.down.x,a.down.z];
   seg(cam(from),cam(to),'#ffffff',true,(n?'':'desde tus pies · ')+fl(Math.hypot(to[0]-from[0],to[1]-from[1])));
  }
- x.font='700 12px system-ui,sans-serif';
- for(let i=0;i<n;i++){const q=cp[i];if(q[2]<NEAR)continue;const p=scr(q);x.beginPath();x.arc(p[0],p[1],11,0,7);x.fillStyle='#efd101';x.fill();x.strokeStyle='#16952E';x.lineWidth=3;x.stroke();x.fillStyle='#2b2600';x.fillText(i+1,p[0],p[1]+4)}
+ if(n)dots(pts);
 }
 
 $('go').onclick=async()=>{
@@ -258,20 +302,113 @@ $('go').onclick=async()=>{
  setTimeout(()=>{if(!Z)flash('Este teléfono no entrega datos del giroscopio. Dibuja a mano en la pestaña Plano.')},2500);
 };
 $('mark').onclick=()=>{
- const a=aim();if(closed)return flash('La habitación está cerrada. Toca Abrir para seguir marcando.');
+ const a=aim();
+ if(mode==='obj'){
+  if(!a||!a.down)return flash('Apunta la cruz al suelo o a la mesa, en la base del objeto.');
+  if(ob.pts.length>=(ob.kind==='free'?40:3))return flash('Ya tienes los puntos necesarios. Toca Medir altura.');
+  ob.pts.push([a.down.x,a.down.z]);refreshObj();if(navigator.vibrate)navigator.vibrate(30);return;
+ }
+ if(closed)return flash('La habitación está cerrada. Toca Abrir para seguir marcando.');
  if(!a||!a.down)return flash('Apunta la cruz al suelo, en la base de la pared.');
  if(!pts.length||!scan){if(!scan&&pts.length&&!confirm('El plano actual es manual. ¿Empezar un escaneo nuevo y borrarlo?'))return;pts=[];scan=true}
  pts.push([a.down.x,a.down.z]);save();refresh();if(navigator.vibrate)navigator.vibrate(30);
 };
 $('hbtn').onclick=()=>{
  const a=aim();if(!a)return;
- if(hBase==null){if(!a.down)return flash('Primero apunta a la base de la pared, en el suelo.');hBase=a.down.d;$('hbtn').textContent='Apunta al techo y toca';flash('Base guardada. Sin moverte, apunta a donde la pared toca el techo.')}
- else{if(a.dz<=.02)return flash('Sube la cruz hasta el techo.');wallH=Math.round((a.h+hBase*a.dz/a.hz)*100)/100;hBase=null;$('hbtn').textContent='Medir altura';save();draw3d();flash('Altura de la pared: '+fl(wallH))}
+ if(hBase==null){
+  if(!a.down)return flash(mode==='obj'?'Primero apunta al suelo, justo debajo del punto más alto del objeto.':'Primero apunta a la base de la pared, en el suelo.');
+  hBase=a.down.d;$('hbtn').textContent='Apunta arriba y toca';flash('Base guardada. Sin moverte, apunta al punto más alto, justo encima.');
+ }else{
+  const H=a.h+hBase*a.dz/a.hz;
+  if(mode==='obj'){if(H<=.02)return flash('No se pudo calcular. Apunta al punto más alto, justo encima del punto marcado.');ob.h=Math.round(H*1000)/1000;refreshObj();flash('Alto del objeto: '+fo(ob.h)+'. Toca Ver modelo.')}
+  else{if(a.dz<=.02)return flash('Sube la cruz hasta el techo.');wallH=Math.round(H*100)/100;save();draw3d();flash('Altura de la pared: '+fl(wallH))}
+  hBase=null;$('hbtn').textContent='Medir altura';
+ }
 };
+
+/* ---- Objeto: geometría, modelo 3D y exportación ---- */
+const saveOb=()=>{try{localStorage.setItem('e3d-ob',JSON.stringify(ob))}catch(e){}};
+const shoel=p=>{let A=0;for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length];A+=a[0]*b[1]-b[0]*a[1]}return A/2};
+function fitCircle(p){
+ let sx=0,sz=0,sxx=0,szz=0,sxz=0,sr=0,sxr=0,szr=0;const n=p.length;
+ p.forEach(q=>{const x=q[0],z=q[1],r=x*x+z*z;sx+=x;sz+=z;sxx+=x*x;szz+=z*z;sxz+=x*z;sr+=r;sxr+=x*r;szr+=z*r});
+ const M=[[sxx,sxz,sx,sxr],[sxz,szz,sz,szr],[sx,sz,n,sr]];
+ for(let i=0;i<3;i++){let m=i;for(let j=i+1;j<3;j++)if(Math.abs(M[j][i])>Math.abs(M[m][i]))m=j;const t=M[i];M[i]=M[m];M[m]=t;if(Math.abs(M[i][i])<1e-9)return null;for(let j=i+1;j<3;j++){const k=M[j][i]/M[i][i];for(let l=i;l<4;l++)M[j][l]-=k*M[i][l]}}
+ const c=[0,0,0];for(let i=2;i>=0;i--){let v=M[i][3];for(let k=i+1;k<3;k++)v-=M[i][k]*c[k];c[i]=v/M[i][i]}
+ const cx=c[0]/2,cz=c[1]/2,r=Math.sqrt(Math.max(0,c[2]+cx*cx+cz*cz));return r>0?[cx,cz,r]:null;
+}
+function objGeom(){
+ const p=ob.pts,k=ob.kind;if(p.length<3)return null;let poly,dims,area;
+ if(k==='box'){const A=p[0],B=p[1],C=p[2],a=Math.hypot(B[0]-A[0],B[1]-A[1]),b=Math.hypot(C[0]-B[0],C[1]-B[1]);poly=[A,B,C,[A[0]+C[0]-B[0],A[1]+C[1]-B[1]]];area=a*b;dims=[['Largo',Math.max(a,b)],['Ancho',Math.min(a,b)]]}
+ else if(k==='cyl'){const c=fitCircle(p.slice(0,3));if(!c)return null;poly=[...Array(48).keys()].map(i=>[c[0]+c[2]*Math.cos(i*Math.PI/24),c[1]+c[2]*Math.sin(i*Math.PI/24)]);area=Math.PI*c[2]*c[2];dims=[['Diámetro',2*c[2]]]}
+ else{
+  poly=p;area=Math.abs(shoel(p));let L=0,th=0;
+  p.forEach((q,i)=>{const w=p[(i+1)%p.length],l=Math.hypot(w[0]-q[0],w[1]-q[1]);if(l>L){L=l;th=Math.atan2(w[1]-q[1],w[0]-q[0])}});
+  const co_=Math.cos(-th),si=Math.sin(-th),r=p.map(q=>[q[0]*co_-q[1]*si,q[0]*si+q[1]*co_]),xs=r.map(q=>q[0]),zs=r.map(q=>q[1]),a=Math.max(...xs)-Math.min(...xs),b=Math.max(...zs)-Math.min(...zs);
+  dims=[['Largo',Math.max(a,b)],['Ancho',Math.min(a,b)]];
+ }
+ return{poly,dims,area};
+}
+function objMesh(){
+ const g=objGeom();if(!g||!(ob.h>0))return null;
+ let P=g.poly.map(q=>[q[0],q[1]]);const n=P.length;let cx=0,cz=0;P.forEach(q=>{cx+=q[0];cz+=q[1]});cx/=n;cz/=n;
+ P=P.map(q=>[q[0]-cx,q[1]-cz]);if(shoel(P)>0)P.reverse();
+ const H=ob.h,V=[];P.forEach(q=>V.push([q[0],0,q[1]]));P.forEach(q=>V.push([q[0],H,q[1]]));V.push([0,0,0],[0,H,0]);
+ const F=[];for(let i=0;i<n;i++){const j=(i+1)%n;F.push([i,j,n+j],[i,n+j,n+i],[2*n+1,n+i,n+j],[2*n,j,i])}
+ return{V,F,H,g,n};
+}
+function renderObj(){
+ const g=objGeom();$('od').innerHTML='';
+ if(!g||!ob.h){$('onote').textContent='Marca la base del objeto y mide su altura en Escanear → Objeto.';return}
+ $('od').innerHTML=[...g.dims,['Alto',ob.h]].map(d=>'<div class="stat"><b>'+fo(d[1])+'</b><span>'+d[0]+'</span></div>').join('');
+ const v=g.area*ob.h;
+ $('onote').textContent='Volumen aproximado: '+(unit==='m'?(v<1?(v*1000).toFixed(1)+' L':v.toFixed(2)+' m³'):(v*35.3147).toFixed(2)+' ft³')+'. Las medidas son aproximadas (pueden variar entre 5 y 10 %). El modelo es una forma simple, sin textura. OBJ en metros y STL en milímetros.';
+}
+const orot={yaw:.6,pitch:.5,zoom:1},co=$('co');
+function drawObj(){
+ const x=sizeC(co);if(!x)return;const W=co.clientWidth,H=co.clientHeight,m=objMesh();
+ if(!m){x.fillStyle=css('--mut');x.font='15px system-ui,sans-serif';x.fillText('Aún no hay objeto. Mídelo en Escanear → Objeto.',W/2,H/2);return}
+ const n=m.n,h2=m.H/2;let r=h2;m.V.forEach(v=>r=Math.max(r,Math.hypot(v[0],v[2])));
+ const s=.4*Math.min(W,H)/r*orot.zoom,cp=Math.cos(orot.pitch),sp=Math.sin(orot.pitch),cw=Math.cos(orot.yaw),sw=Math.sin(orot.yaw);
+ const P=v=>{const px=v[0],y=v[1]-h2,pz=v[2],a=px*cw-pz*sw,z1=px*sw+pz*cw;return[W/2+a*s,H/2-(y*cp-z1*sp)*s,y*sp+z1*cp]};
+ const B=m.V.map(P),L=[-.4,.8,.45],ll=Math.hypot(L[0],L[1],L[2]),F=[];
+ for(let i=0;i<n;i++){
+  const j=(i+1)%n,ex=m.V[j][0]-m.V[i][0],ez=m.V[j][2]-m.V[i][2],el=Math.hypot(ex,ez)||1,sh=.45+.55*Math.max(0,(-ez*L[0]+ex*L[2])/el/ll);
+  F.push({d:B[i][2]+B[j][2]+B[n+i][2]+B[n+j][2],q:[B[i],B[j],B[n+j],B[n+i]],sh});
+ }
+ F.sort((a,b)=>a.d-b.d).forEach(f=>poly(x,f.q,'hsl(135,62%,'+(20+34*f.sh)+'%)','rgba(0,0,0,.3)'));
+ poly(x,B.slice(n,2*n),'hsl(135,62%,58%)','rgba(0,0,0,.3)');
+}
+const optr=new Map();
+co.addEventListener('pointerdown',e=>{co.setPointerCapture(e.pointerId);optr.set(e.pointerId,[e.clientX,e.clientY])});
+co.addEventListener('pointermove',e=>{
+ const o=optr.get(e.pointerId);if(!o)return;
+ if(optr.size===1){orot.yaw+=(e.clientX-o[0])*.01;orot.pitch=Math.max(.1,Math.min(1.5,orot.pitch+(e.clientY-o[1])*.01))}
+ else if(optr.size===2){const k=[...optr.keys()],ot=optr.get(k[0]===e.pointerId?k[1]:k[0]),d0=Math.hypot(o[0]-ot[0],o[1]-ot[1]),d1=Math.hypot(e.clientX-ot[0],e.clientY-ot[1]);if(d0>0)orot.zoom=Math.max(.4,Math.min(4,orot.zoom*d1/d0))}
+ optr.set(e.pointerId,[e.clientX,e.clientY]);drawObj();
+});
+['pointerup','pointercancel'].forEach(t=>co.addEventListener(t,e=>optr.delete(e.pointerId)));
+function refreshObj(){saveOb();stepTxt();drawOv();renderObj();drawObj()}
+function dl(t,name){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+$('xobj').onclick=()=>{const m=objMesh();if(!m)return;let t='# espacio3d - unidades: metros\no objeto\n';m.V.forEach(v=>t+='v '+v.map(q=>q.toFixed(4)).join(' ')+'\n');m.F.forEach(f=>t+='f '+f.map(i=>i+1).join(' ')+'\n');dl(t,'objeto.obj')};
+$('xstl').onclick=()=>{
+ const m=objMesh();if(!m)return;let t='solid objeto\n';
+ m.F.forEach(f=>{const p=f.map(i=>m.V[i].map(q=>q*1000)),u=[p[1][0]-p[0][0],p[1][1]-p[0][1],p[1][2]-p[0][2]],w=[p[2][0]-p[0][0],p[2][1]-p[0][1],p[2][2]-p[0][2]],nx=u[1]*w[2]-u[2]*w[1],ny=u[2]*w[0]-u[0]*w[2],nz=u[0]*w[1]-u[1]*w[0],l=Math.hypot(nx,ny,nz)||1;
+  t+='facet normal '+[nx/l,ny/l,nz/l].join(' ')+'\n outer loop\n'+p.map(q=>'  vertex '+q.join(' ')+'\n').join('')+' endloop\nendfacet\n'});
+ dl(t+'endsolid objeto\n','objeto.stl');
+};
+$('mode').onclick=e=>{const m=e.target.dataset.m;if(!m)return;mode=m;[...$('mode').children].forEach(b=>b.classList.toggle('on',b.dataset.m===m));$('v0').classList.toggle('obj',m==='obj');hBase=null;$('hbtn').textContent='Medir altura';stepTxt();drawOv()};
+$('kind').onclick=e=>{const k=e.target.dataset.k;if(!k)return;ob.kind=k;if(k!=='free')ob.pts=ob.pts.slice(0,3);[...$('kind').children].forEach(b=>b.classList.toggle('on',b.dataset.k===k));refreshObj()};
+$('vobj').onclick=()=>tab(3);
+[...$('kind').children].forEach(b=>b.classList.toggle('on',b.dataset.k===ob.kind));
 
 /* ---- Controles generales ---- */
 document.addEventListener('click',e=>{
  const a=e.target.dataset&&e.target.dataset.a;if(!a)return;
+ if(mode==='obj'&&e.target.closest('#v0')&&(a==='undo'||a==='clear')){
+  if(a==='undo')ob.pts.pop();else{if(ob.pts.length&&!confirm('¿Borrar el objeto?'))return;ob.pts=[];ob.h=0}
+  refreshObj();return;
+ }
  if(a==='undo'){closed?closed=false:pts.pop()}
  else if(a==='close'){if(pts.length>=3)closed=!closed}
  else if(a==='clear'){if(pts.length&&!confirm('¿Borrar todo el plano?'))return;pts=[];closed=false;scan=false}
@@ -279,11 +416,11 @@ document.addEventListener('click',e=>{
  if(pts.length<3)closed=false;save();refresh();
 });
 $('unit').onclick=e=>{const u=e.target.dataset.u;if(!u)return;unit=u;[...$('unit').children].forEach(b=>b.classList.toggle('on',b.dataset.u===u));refresh()};
-function tab(n){[0,1,2].forEach(i=>{$('v'+i).hidden=i!==n;$('t'+i).classList.toggle('on',i===n)});if(n===1){fitView();drawPlan()}if(n===2)draw3d();if(n===0)drawOv()}
-[0,1,2].forEach(i=>$('t'+i).onclick=()=>tab(i));
-addEventListener('resize',()=>{drawPlan();draw3d();drawOv()});
+function tab(n){[0,1,2,3].forEach(i=>{$('v'+i).hidden=i!==n;$('t'+i).classList.toggle('on',i===n)});if(n===1){fitView();drawPlan()}if(n===2)draw3d();if(n===3){renderObj();drawObj()}if(n===0)drawOv()}
+[0,1,2,3].forEach(i=>$('t'+i).onclick=()=>tab(i));
+addEventListener('resize',()=>{drawPlan();draw3d();drawOv();drawObj()});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-refresh();
+refresh();renderObj();
 </script>
 </body>
 </html>
